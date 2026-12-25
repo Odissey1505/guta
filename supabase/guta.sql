@@ -160,7 +160,15 @@ declare s public.guta_settings; g public.guta_groups; p public.guta_pupils; m te
     else return public.guta_x_err('Невідома дія'); end case;
   perform public.guta_x_bump(); return '{"ok":1}'::jsonb || coalesce(r, '{}'); end $$;
 
+-- ---------- Обмеження для функції guta-turn (викликає лише сама функція, із секретним ключем) ----------
+create or replace function public.guta_x_turn(ip text) returns boolean language plpgsql volatile security definer set search_path = '' as $$
+declare h text := 'v:' || to_char(now(), 'MMDDHH24') || ':' || left(public.guta_x_hash(ip), 16); d text := 'v:' || to_char(now(), 'MMDD'); a int; b int; begin
+  insert into public.guta_guard as z (k, n) values (h, 1) on conflict (k) do update set n = z.n + 1, at = now() returning n into a; if a > 150 then return false; end if;
+  insert into public.guta_guard as z (k, n) values (d, 1) on conflict (k) do update set n = z.n + 1, at = now() returning n into b;
+  if b % 50 = 1 then delete from public.guta_guard where at < now() - interval '2 days'; end if; return b <= 1500; end $$;
+
 -- ---------- Права: ззовні доступні лише три функції ----------
 do $$ declare f record; begin for f in select p.oid::regprocedure::text sig, p.proname from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'guta\_%' loop
   execute format('revoke all on function %s from public, anon, authenticated', f.sig); if f.proname in ('guta_pub', 'guta_teach', 'guta_adm') then execute format('grant execute on function %s to anon, authenticated', f.sig); end if; end loop; end $$;
 insert into public.guta_settings(id, jid) values (1, public.guta_x_id()) on conflict (id) do nothing;
+grant execute on function public.guta_x_turn(text) to service_role;
