@@ -6,8 +6,11 @@ import * as O from '../core/optics.js';
 import { lerp, lerpA, clamp } from '../core/math.js';
 import { encInput, decSnap, newer, K_SNAP } from './codec.js';
 const uid = () => { try { return sessionStorage.gutaUid || (sessionStorage.gutaUid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36)); } catch { return globalThis.__gutaUid || (globalThis.__gutaUid = Math.random().toString(36).slice(2, 14)); } };
+/* Для перевірки: ?relay=1 — одразу запасний шлях, ?turn=1 — лише через TURN. */
+if (/[?&]turn=1\b/.test(globalThis.location?.search || '')) globalThis.__GUTA_TURN = 1;
+if (/[?&]relay=1\b/.test(globalThis.location?.search || '')) globalThis.__GUTA_RELAY = true;
 export class Net {
-  constructor() { this.sn = []; this.ev = []; this.hist = []; this.seq = 0; this.dn = this.sup = 0; this.rtt = 0; this.jit = []; this.delay = 6; this.off = null; }
+  constructor() { this.sn = []; this.ev = []; this.hist = []; this.seq = 0; this.dn = this.sup = 0; this.rtt = 0; this.jit = []; this.kn = 0; this.delay = 6; this.off = null; }
   static get lan() { return globalThis.__GUTA_LAN || null; }
   /** Адреса, яку відкривають гравці. null — сторінку відкрито з диска, ділитися нічим. */
   static link(code) { const L = Net.lan; let b = location.protocol === 'file:' ? null : location.origin + location.pathname; if (L && /^(localhost|127\.)/.test(location.hostname) && L.ips[0]) b = `http://${L.ips[0]}:${L.port}/`; return b && { base: b.replace(/index\.html$/, ''), full: b.replace(/index\.html$/, '') + '?k=' + code }; }
@@ -21,7 +24,7 @@ export class Net {
   static unlink() { try { if (/[?&][kg]=/.test(location.search)) history.replaceState(null, '', location.pathname); } catch { } }
   /** code == null — створити гру. */
   async connect(d) {
-    this.d = { ...d, uid: uid() }; const h = { text: s => this.text(s), bin: b => this.bin(b), down: () => this.down() }; if (Net.lan) await this.ws(h, d.code); else { const R = await import('./rtc.js'); this.c = d.code ? await R.join(d.code, this.d, h) : await R.host(this.d, h); this.local = !!this.c.local; }
+    this.d = { ...d, uid: uid() }; const h = { text: s => this.text(s), bin: b => this.bin(b), down: () => this.down() }; if (Net.lan) await this.ws(h, d.code); else { const R = await import('./rtc.js'); this.c = d.code ? await R.join(d.code, this.d, h) : await R.host(this.d, h); this.local = !!this.c.local; this.slow = !!this.c.slow; }
     await new Promise((ok, no) => { if (this.room) return ok(); this.ok = ok; this.no = no; setTimeout(() => no(new Error('Гра не відповідає')), 6000); }); this.up = true; this.pi = setInterval(() => { if (!this.c) return; this.send({ t: 'ping', n: Math.round(performance.now()) }); }, 2000);
   }
   ws(h, code) { return new Promise((ok, no) => { const w = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); w.binaryType = 'arraybuffer'; const to = setTimeout(() => { w.close(); no(new Error('Класний сервер не відповідає')); }, 6000); w.onopen = () => { clearTimeout(to); this.c = { text: s => w.readyState === 1 && w.send(s), bin: b => { if (w.readyState === 1 && w.bufferedAmount < 4000) w.send(b); }, close: () => { w.onclose = null; w.close(); } }; w.send(JSON.stringify({ t: 'join', ...this.d, code })); ok(); }; w.onmessage = e => typeof e.data === 'string' ? h.text(e.data) : h.bin(e.data); w.onerror = () => { clearTimeout(to); no(new Error('Класний сервер не відповідає')); }; w.onclose = () => h.down(); }); }
@@ -45,9 +48,9 @@ export class Net {
       case 'pong': { const r = Math.max(0, performance.now() - m.n); this.rtt = this.rtt ? this.rtt * .7 + r * .3 : r; }
     }
   }
-  bin(b) { const v = new DataView(b); if (v.byteLength < 14 || v.getUint8(0) !== K_SNAP) return; const s = decSnap(v), now = performance.now() * .06, L = this.sn; if (L.length && s.tick <= L.at(-1).tick) return; L.push(s); if (L.length > 40) L.shift(); this.at = performance.now();
+  bin(b) { const v = new DataView(b); if (v.byteLength < 14 || v.getUint8(0) !== K_SNAP) return; const s = decSnap(v), now = performance.now() * .06, L = this.sn; if (L.length && s.tick <= L.at(-1).tick) return; if (L.length) this.gap = (this.gap ?? 3) * .9 + Math.min(12, s.tick - L.at(-1).tick) * .1; L.push(s); if (L.length > 40) L.shift(); this.at = performance.now();
     // Найшвидший знімок показує справжній хід часу сервера, решта — наскільки мережа тремтить
-    const o = s.tick - now; this.off = this.off == null || o > this.off ? o : this.off - .004; this.jit.push(this.off - o); if (this.jit.length > 60) this.jit.shift(); if (s.tick % 15 === 0) { const j = this.jit.slice().sort((x, y) => x - y)[Math.floor(this.jit.length * .95)]; const w = clamp(4 + j * 1.15, 4.5, 18); this.delay += (w - this.delay) * (w > this.delay ? .5 : .08); } this.fresh = true; }
+    const o = s.tick - now; this.off = this.off == null || o > this.off ? o : this.off - .004; this.jit.push(this.off - o); if (this.jit.length > 60) this.jit.shift(); if (++this.kn % 5 === 0) { const j = this.jit.slice().sort((x, y) => x - y)[Math.floor(this.jit.length * .95)]; const g = Math.max(3, this.gap ?? 3), w = clamp(g + 1 + j * 1.15, g + 1.5, 15 + g * 1.5); this.delay += (w - this.delay) * (w > this.delay ? .5 : .08); } this.fresh = true; }
   rename(G, i, n) { const p = G.sim?.ps[i]; if (!p || G.state !== 'play' || p.name === n) return; p.name = n; const e = G.hud.plates?.[i]?.e.querySelector('span'); if (e) e.textContent = n; }
   /** Перед кроком симуляції: свій намір і передбачення. */
   pre(G) {
