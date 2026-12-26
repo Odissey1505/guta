@@ -4,13 +4,16 @@ import * as O from '../core/optics.js';
 import { wrapA, clamp, closest } from '../core/math.js';
 import { sees } from './nav.js';
 import { BEASTS } from './beasts.js';
+/* err — похибка прицілу, react — затримка, think — як часто обирає хід, optics — рикошети, dodge — ухиляння, sup — здібність, fire — охота стріляти.
+   gap — зайва пауза після пострілу, с. lead — наскільки цілить на випередження. weave — наскільки жваво рухається під вогнем.
+   polite — на одного гравця одночасно полює лише один такий бот. Здоров'я, шкода й швидкість у всіх рівнів однакові. */
 export const LEVELS = [
-  { name: 'Учень', err: .2, react: .55, think: .5, optics: .15, dodge: .05, sup: .35, fire: .55, hold: 1.3 },
-  { name: 'Підмайстер', err: .1, react: .32, think: .34, optics: .55, dodge: .3, sup: .7, fire: .8, hold: .7 },
-  { name: 'Майстер', err: .045, react: .19, think: .22, optics: 1, dodge: .62, sup: 1, fire: 1, hold: .35 }
+  { name: 'Учень', err: .3, react: .9, think: .75, optics: 0, dodge: 0, sup: .12, fire: .4, hold: 1.8, gap: .6, lead: .15, weave: .5, polite: true },
+  { name: 'Підмайстер', err: .1, react: .32, think: .34, optics: .55, dodge: .3, sup: .7, fire: .8, hold: .7, gap: 0, lead: .8, weave: .8 },
+  { name: 'Майстер', err: .045, react: .19, think: .22, optics: 1, dodge: .62, sup: 1, fire: 1, hold: .35, gap: 0, lead: .8, weave: .8 }
 ];
 export class Bots {
-  constructor(sim) { this.s = sim; this.mem = Array.from({ length: Math.max(6, sim.teams) }, () => ({})); this.b = {}; }
+  constructor(sim) { this.s = sim; this.mem = Array.from({ length: Math.max(6, sim.teams) }, () => ({})); this.b = {}; this.hunt = {}; }
   brain(p) { return this.b[p.id] || (this.b[p.id] = { t: this.s.rand() * .3, path: null, goal: null, job: 'fight', tgt: -1, seenT: 0, err: 0, errT: 0, str: 1, strT: 0, stuck: 0, lx: p.x, ly: p.y, pause: 0 }); }
   step(dt) {
     const s = this.s; if (s.over || s.count > 0) return;
@@ -67,7 +70,7 @@ export class Bots {
       if (Math.hypot(p.x - b.lx, p.y - b.ly) < .15 && b.path.length && !g.stay) { if (++b.stuck > 3) { b.stuck = 0; b.goal = null; I.mx = s.rand() - .5; I.my = s.rand() - .5; b.str = -b.str; } } else b.stuck = 0; b.lx = p.x; b.ly = p.y;
     }
     while (b.path && b.path.length && Math.hypot(b.path[0].x - p.x, b.path[0].y - p.y) < .5) b.path.shift();
-    if (b.path && b.path.length) { const q = b.path[0], l = Math.hypot(q.x - p.x, q.y - p.y); I.mx = (q.x - p.x) / l; I.my = (q.y - p.y) / l; } else { I.mx = I.my = 0; if (tgt && los && b.job !== 'light' && !b.gate) { const a = Math.atan2(m.y - p.y, m.x - p.x) + Math.PI / 2 * b.str; I.mx = Math.cos(a) * .8; I.my = Math.sin(a) * .8; } }
+    if (b.path && b.path.length) { const q = b.path[0], l = Math.hypot(q.x - p.x, q.y - p.y); I.mx = (q.x - p.x) / l; I.my = (q.y - p.y) / l; } else { I.mx = I.my = 0; if (tgt && los && b.job !== 'light' && !b.gate) { const a = Math.atan2(m.y - p.y, m.x - p.x) + Math.PI / 2 * b.str; I.mx = Math.cos(a) * L.weave; I.my = Math.sin(a) * L.weave; } }
     // Ухиляння
     if (p.dash <= 0) for (const q of s.shots) if (q.team !== p.team && Math.abs(q.x - p.x) < 5 && Math.abs(q.y - p.y) < 5) { const t = (p.x - q.x) * q.dx + (p.y - q.y) * q.dy; if (t < 0 || t > 5) continue; const off = Math.abs((p.x - q.x) * q.dy - (p.y - q.y) * q.dx); if (off < p.r + q.size && s.rand() < L.dodge * .06) { const sg = s.rand() < .5 ? -1 : 1; I.mx = -q.dy * sg; I.my = q.dx * sg; I.dash = true; break; } }
     if (low < .25 && d < 5 && p.dash <= 0 && s.rand() < .02 * L.sup) { const a = Math.atan2(p.y - m.y, p.x - m.x); I.mx = Math.cos(a); I.my = Math.sin(a); I.dash = true; }
@@ -77,12 +80,14 @@ export class Bots {
     }
     // Стрільба
     if (!tgt) { if (Math.hypot(I.mx, I.my) > .2) I.a = Math.atan2(I.my, I.mx); return; }
-    const ready = m.seen && m.t > L.react; const lead = d / p.spec.atk.speed * (p.level ? .8 : .3), tx = m.x + (m.vx || 0) * lead, ty = m.y + (m.vy || 0) * lead; let a = Math.atan2(ty - p.y, tx - p.x), ok = los && d < rng + .6;
+    const ready = m.seen && m.t > L.react; const lead = d / p.spec.atk.speed * L.lead, tx = m.x + (m.vx || 0) * lead, ty = m.y + (m.vy || 0) * lead; let a = Math.atan2(ty - p.y, tx - p.x), ok = los && d < rng + .6;
     // Постріл в уявне зображення: дзеркало «показує» ворога за рогом
     if (!los && ready && s.rand() < L.optics && p.beast !== 'bear') { const k = this.bank(p, m, rng); if (k != null) { a = k; ok = true; } }
     I.a = a + b.err; I.d = d; 
     if (tgt.shield > 0 && ok && s.rand() < L.optics + .3 && Math.abs(wrapA(Math.atan2(p.y - m.y, p.x - m.x) - tgt.aim)) < 1.25) ok = false;
-    if (ready && ok && Math.abs(wrapA(p.aim - I.a)) < .25 && s.rand() < L.fire * .35) I.fire = true;
+    if (L.polite && tgt.human && ok) { const h = this.hunt[tgt.id]; if (h && h.id !== p.id && s.t < h.t && s.ps[h.id].alive) ok = false; else if (ready) this.hunt[tgt.id] = { id: p.id, t: s.t + 2.6 }; }
+    if (L.gap) { b.rest = Math.max(0, (b.rest || 0) - dt); if (p.rate > 0 && !b.shot) { b.shot = 1; b.rest = p.rate + L.gap * (.6 + s.rand() * .8); } if (p.rate <= 0) b.shot = 0; }
+    if (ready && ok && !(L.gap && b.rest) && Math.abs(wrapA(p.aim - I.a)) < .25 && s.rand() < L.fire * .35) I.fire = true;
     if (!I.fire && p.beast === 'snail') { let w = null; for (const q of s.ps) if (q.alive && q !== p && q.team === p.team && q.hp / q.max < .7 && Math.hypot(q.x - p.x, q.y - p.y) < rng && sees(s.obs, p, q)) w = q; if (w && s.rand() < .5) { I.a = Math.atan2(w.y - p.y, w.x - p.x); if (Math.abs(wrapA(p.aim - I.a)) < .2) I.fire = true; } }
     if (p.charge >= 100 && ready && s.rand() < L.sup * .05) this.useSuper(p, tgt, m, d, los);
   }

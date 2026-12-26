@@ -29,7 +29,7 @@ class Arena {
   cfg(m) { return { mode: 'duel', map: this.map, seed: this.seed, players: this.sim.ps.map(p => ({ beast: p.beast, team: p.team, human: p.human, bot: p.bot, name: p.name, cos: this.players[p.id].cos, level: p.level, tal: p.tal })), me: m.seat, goal: this.sim.goal, fmt: this.room.fmt, q: this.room.quiz > 0, qn: this.room.quiz, mana: this.room.mana, topic: this.room.topic, arena: this.n + 1, tick: this.tick }; }
   members() { return this.seats.map(id => id && this.room.ms.get(id)).filter(Boolean); }
   /** Гравець зник: його звіра веде бот, поки той не повернеться. */
-  bot(i) { const p = this.sim.ps[i]; p.bot = true; p.human = false; p.level = Math.max(1, this.room.level); p.in.fire = false; }
+  bot(i) { const p = this.sim.ps[i]; p.bot = true; p.human = false; p.level = this.room.level; p.in.fire = false; }
   human(i, m) { const p = this.sim.ps[i]; this.seats[i] = m.id; p.bot = null; p.human = true; p.name = m.name; m.arena = this; m.seat = i; Object.assign(this.ctl[i], { in: null, seq: 0, k: this.tick, t: this.sim.t }); p.in.mx = p.in.my = 0; }
   input(m, v) { const c = this.ctl[m.seat], I = decInput(v); if (!I) return; if (c.in && !newer(I.seq, c.seq)) return; if (!c.in) { c.dash = I.dash; c.sup = I.sup; } c.in = I; c.seq = I.seq; c.t = this.sim.t; c.k = this.tick; const p = this.sim.ps[m.seat]; if (p.bot) { p.bot = null; p.human = true; } if (I.dash !== c.dash) { c.dash = I.dash; if (p.alive) p.in.dash = true; } if (I.sup !== c.sup) { c.sup = I.sup; if (p.alive) c.want = 1; } }
   apply(p, c) {
