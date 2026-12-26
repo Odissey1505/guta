@@ -1,8 +1,7 @@
 /* Сцена: рендерер, якість, камера та зв'язок «стан симуляції → зображення». */
 import * as THREE from 'three';
 import { U, setDirect, clearGlass, retire } from './glsl.js';
-import { LightMap } from './lightmap.js';
-import { Post } from './post.js';
+import { LightMap, Post } from './lightmap.js';
 import { Ribbons, Sprites, Ground, Shards, LIGHT } from './fx.js';
 import { Arena3D, THEMES, preload, setAniso } from './arena3d.js';
 import { loadBeasts, Beast3D, Hero, TEAM, LOOK } from './beast3d.js';
@@ -99,6 +98,10 @@ export class Stage {
       if (b.st && b.al > .5) { // розвиток: скельця довкола, далі друге коло, далі вінець
         const N = b.st * 2, C = LIGHT[p.spec.mask]; for (let i = 0; i < N; i++) { const w = t * 1.5 + i / N * 6.283 + p.id, rr = p.r + .34 + .05 * Math.sin(t * 2 + i), c = b.st > 2 ? RAIN[i % 6] : C; S.put(x + Math.cos(w) * rr, .75 + .3 * Math.sin(w * 1.3 + i), y + Math.sin(w) * rr, .17, c, 1.3 * b.al); } if (b.st > 1) G.put(x, y, p.r * 1.52, 0, 0, 0, b.st > 2 ? [1, .86, .45] : C, .5 * b.al, .032);
         if (b.st > 2) for (let i = 0; i < 14; i++) { const w = i / 14 * 6.283 + t * .5; S.put(x + Math.cos(w) * .36, 2.5 + .05 * Math.sin(t * 2), y + Math.sin(w) * .36, .085, [1, .82, .4], 1 * b.al); } }
+      if (b.ex && b.al > .5) { // нагороди сезону: супутник, іскри або печатка. Схованого в тіні вони не видають
+        if (b.ex === 'r4c') for (let i = 0; i < 6; i++) { const w = t * 1.5 + p.id - i * .09, r = p.r + .5; S.put(x + Math.cos(w) * r, 1.7 + .22 * Math.sin(w * 1.7), y + Math.sin(w) * r, (i ? .13 : .26) * (1 - i * .12), [1, .8, .3], (i ? .8 : 1.7) * b.al); }
+        if (b.ex === 'r4g') for (let i = 0; i < 9; i++) { const u = (t * (.35 + .16 * (i * .618 % 1)) + i * .382) % 1, w = i * 2.4 + u * 1.4, r = p.r + .16 + .2 * (i * .377 % 1); S.put(x + Math.cos(w) * r, u * 2.3, y + Math.sin(w) * r, .13 * Math.sin(u * Math.PI), [1, .55, .2], 1.5 * b.al); }
+        if (b.ex === 'r4t') { G.put(x, y, p.r * 1.85, 1, t * .5, 0, [.3, .75, 1], .6 * b.al, .05); for (let i = 0; i < 3; i++) { const w = -t * .7 + i * 2.094; G.put(x + Math.cos(w) * p.r * 1.85, y + Math.sin(w) * p.r * 1.85, .13, 0, 0, 0, [.6, .9, 1], .9 * b.al, .06); } } }
       if (p.safe > 0 && p.alive) S.put(x, 1, y, 1.5, [1, .8, .45], .22);
       if (p.shield > 0) { const n = 9, rr = p.r + .55 + (p.spec.scale ? .5 : 0), aa = Math.PI / 2 - b.ry0; for (let i = 0; i < n; i++) { const a0 = aa + (i / n - .5) * 2.3, a1 = aa + ((i + 1) / n - .5) * 2.3; for (const h of [.45, .95, 1.45]) R.add(x + Math.cos(a0) * rr, h, y + Math.sin(a0) * rr, x + Math.cos(a1) * rr, h, y + Math.sin(a1) * rr, .2, [.8, .95, 1], h === .95 ? .8 : .4); } this.lm.glow(x, y, x, y, 2.4, [.7, .9, 1], .35); }
       this.lm.glow(x, y, x, y, 1.7, LIGHT[p.spec.mask], (.10 + p.charge / 900) * b.al);

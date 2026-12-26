@@ -1,6 +1,6 @@
 -- «Гута»: профілі, групи, відповіді й поступ в окремих таблицях guta_*.
 -- Нічого, крім об'єктів із префіксом guta_, цей файл не створює й не змінює. Його можна виконати повторно.
--- Напряму таблиці закриті для всіх. Гра ходить лише через три функції: guta_pub (учень), guta_teach (вхід учителя), guta_adm (кабінет).
+-- Напряму таблиці закриті для всіх. Гра ходить лише через чотири функції: guta_pub (учень), guta_teach (вхід учителя), guta_adm (кабінет), guta_les (уроки вчителя).
 
 create table if not exists public.guta_settings (
   id int primary key default 1 check (id = 1), jid text not null, setup text, name text, pass text, rec text,
@@ -64,7 +64,7 @@ declare s text; m text; n int := 0; begin
 -- ---------- Учень: лише своє ----------
 create or replace function public.guta_pub(op text, x jsonb default '{}') returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare p public.guta_pupils; g public.guta_groups; k text; m text; n int; r jsonb; begin
-  if x is null or jsonb_typeof(x) <> 'object' or length(x::text) > 60000 then return public.guta_x_err('Не зрозуміло'); end if;
+  if x is null or jsonb_typeof(x) <> 'object' or length(x::text) > 100000 then return public.guta_x_err('Не зрозуміло'); end if;
   if op = 'list' then
     if jsonb_typeof(x->'codes') is distinct from 'array' then return public.guta_x_err('Потрібен код групи'); end if;
     select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'name', q.name, 'open', q.open, 'code', q.code, 'pupils', (select coalesce(jsonb_agg(jsonb_build_object('id', z.id, 'name', z.name, 'set', z.pin is not null) order by z.name), '[]') from public.guta_pupils z where z.group_id = q.id and z.del is null)) order by q.name), '[]') into r
@@ -89,12 +89,12 @@ declare p public.guta_pupils; g public.guta_groups; k text; m text; n int; r jso
     if jsonb_typeof(x->'rows') is distinct from 'array' then return public.guta_x_err('Не зрозуміло'); end if; if (select count(*) from public.guta_answers where pupil_id = p.id and t > extract(epoch from now()) - 86400) > 4000 then return jsonb_build_object('ok', 1, 'n', 0); end if;
     with v as materialized (select e from (select jsonb_array_elements(x->'rows') e limit 150) z where case when jsonb_typeof(e) = 'array' and jsonb_array_length(e) >= 5 then jsonb_typeof(e->0) = 'number' and jsonb_typeof(e->1) = 'string' and jsonb_typeof(e->2) = 'number' and jsonb_typeof(e->3) = 'number' and jsonb_typeof(e->4) = 'number' else false end),
       w as (select least(floor((e->>0)::numeric), floor(extract(epoch from now())) + 60) t, e->>1 q, (e->>2)::numeric pick, least(600000, greatest(0, (e->>3)::numeric)) ms, (e->>4)::numeric src from v)
-    insert into public.guta_answers(pupil_id, t, q, pick, ms, src) select p.id, t::bigint, q, pick::smallint, ms::int, src::smallint from w where t > 1600000000 and q ~ '^[a-z0-9.]{1,16}$' and pick in (0, 1, 2) and src in (1, 2, 3, 4, 5) on conflict do nothing;
+    insert into public.guta_answers(pupil_id, t, q, pick, ms, src) select p.id, t::bigint, q, pick::smallint, ms::int, src::smallint from w where t > 1600000000 and q ~ '^[a-z0-9.]{1,16}$' and pick in (0, 1, 2, 3) and src in (1, 2, 3, 4, 5) on conflict do nothing;
     get diagnostics n = row_count; if n > 0 then update public.guta_pupils set seen = now() where id = p.id; end if; return jsonb_build_object('ok', 1, 'n', n); end if;
   if op = 'mine' then n := greatest(0, least(100000, case when jsonb_typeof(x->'i') = 'number' then floor((x->>'i')::numeric) else 0 end))::int;
-    select jsonb_agg(jsonb_build_array(z.t, z.q, z.pick, z.ms, z.src) order by z.t) into r from (select * from public.guta_answers where pupil_id = p.id order by t desc, q limit 500 offset n) z; return jsonb_build_object('ok', 1, 'rows', coalesce(r, '[]'), 'more', coalesce(jsonb_array_length(r), 0) = 500 and n < 2500); end if;
-  if op = 'sv' then if jsonb_typeof(x->'d') is distinct from 'object' or length((x->'d')::text) > 12000 then return public.guta_x_err('Забагато даних'); end if;
-    select sv into r from public.guta_pupils where id = p.id for update; r := public.guta_x_merge(x->'d', r); if length(r::text) > 30000 then return public.guta_x_err('Забагато даних'); end if; update public.guta_pupils set sv = r, seen = now() where id = p.id; return jsonb_build_object('ok', 1, 'sv', r); end if;
+    select jsonb_agg(jsonb_build_array(z.t, z.q, z.pick, z.ms, z.src) order by z.t) into r from (select * from public.guta_answers where pupil_id = p.id order by t desc, q limit 500 offset n) z; return jsonb_build_object('ok', 1, 'rows', coalesce(r, '[]'), 'more', coalesce(jsonb_array_length(r), 0) = 500 and n < 5500); end if;
+  if op = 'sv' then if jsonb_typeof(x->'d') is distinct from 'object' or length((x->'d')::text) > 90000 then return public.guta_x_err('Забагато даних'); end if;
+    select sv into r from public.guta_pupils where id = p.id for update; r := public.guta_x_merge(x->'d', r); if length(r::text) > 120000 then return public.guta_x_err('Забагато даних'); end if; update public.guta_pupils set sv = r, seen = now() where id = p.id; return jsonb_build_object('ok', 1, 'sv', r); end if;
   if op = 'nick' then m := nullif(public.guta_x_line(x->>'nick', 14), ''); update public.guta_pupils set nick = m, seen = now() where id = p.id; return jsonb_build_object('ok', 1, 'nick', m); end if;
   if op = 'bye' then delete from public.guta_sessions where hash = k; return '{"ok":1}'; end if; return public.guta_x_err('Невідома дія'); end $$;
 
@@ -156,9 +156,53 @@ declare s public.guta_settings; g public.guta_groups; p public.guta_pupils; m te
       for e in select jsonb_array_elements(case when jsonb_typeof(x->'pupils') = 'array' then x->'pupils' else '[]' end) loop if coalesce(e->>'id', '') ~ '^[a-z0-9]{1,20}$' and exists (select 1 from public.guta_groups where id = e->>'g') then
         insert into public.guta_pupils(id, group_id, name, nick, pin, self, note, sv, at) values (e->>'id', e->>'g', coalesce(nullif(public.guta_x_line(e->>'name', 28), ''), 'Учень'), nullif(public.guta_x_line(e->>'nick', 14), ''), case when e->>'ph' ~ '^\$2[abxy]?\$\d\d\$.{53}$' then e->>'ph' end, false, nullif(left(e->>'note', 1000), ''), case when jsonb_typeof(e->'sv') = 'object' then e->'sv' end, to_timestamp(coalesce((e->>'at')::numeric, extract(epoch from now()))::double precision)) on conflict (id) do nothing; get diagnostics n2 = row_count; n := n + n2;
         if n2 = 0 and jsonb_typeof(e->'sv') = 'object' then update public.guta_pupils set sv = public.guta_x_merge(coalesce(sv, '{}'), e->'sv') where id = e->>'id'; end if; end if; end loop; r := jsonb_build_object('pupils', n);
-    when 'addrows' then insert into public.guta_answers(pupil_id, t, q, pick, ms, src) select e2->>0, (e2->>1)::bigint, e2->>2, (e2->>3)::smallint, least(600000, greatest(0, round((e2->>4)::numeric)))::int, (e2->>5)::smallint from jsonb_array_elements(x->'rows') e2 where (e2->>1)::numeric between 1600000000 and extract(epoch from now()) + 86400 and e2->>2 ~ '^[a-z0-9.]{1,16}$' and (e2->>3) in ('0', '1', '2') and (e2->>5) in ('1', '2', '3', '4', '5') and exists (select 1 from public.guta_pupils z where z.id = e2->>0) on conflict do nothing; get diagnostics n = row_count; r := jsonb_build_object('rows', n);
+    when 'addrows' then insert into public.guta_answers(pupil_id, t, q, pick, ms, src) select e2->>0, (e2->>1)::bigint, e2->>2, (e2->>3)::smallint, least(600000, greatest(0, round((e2->>4)::numeric)))::int, (e2->>5)::smallint from jsonb_array_elements(x->'rows') e2 where (e2->>1)::numeric between 1600000000 and extract(epoch from now()) + 86400 and e2->>2 ~ '^[a-z0-9.]{1,16}$' and (e2->>3) in ('0', '1', '2', '3') and (e2->>5) in ('1', '2', '3', '4', '5') and exists (select 1 from public.guta_pupils z where z.id = e2->>0) on conflict do nothing; get diagnostics n = row_count; r := jsonb_build_object('rows', n);
     else return public.guta_x_err('Невідома дія'); end case;
   perform public.guta_x_bump(); return '{"ok":1}'::jsonb || coalesce(r, '{}'); end $$;
+
+-- ---------- Уроки вчителя: власні запитання й малюнки ----------
+-- Ідентифікатор уроку довгий і випадковий: хто його знає (кімната, список групи), той може відкрити урок. Список усіх уроків бачить лише вчитель.
+create table if not exists public.guta_lessons (
+  id text primary key, name text not null, topic text, bank jsonb not null default '[]', qs jsonb not null default '[]', groups jsonb, home boolean not null default true,
+  at timestamptz not null default now(), upd timestamptz not null default now(), del timestamptz);
+create table if not exists public.guta_pics (id text primary key, data text not null, at timestamptz not null default now());
+alter table public.guta_lessons enable row level security; alter table public.guta_pics enable row level security;
+revoke all on public.guta_lessons, public.guta_pics from public, anon, authenticated;
+comment on table public.guta_lessons is 'Гута: уроки вчителя. bank — запитання з гри, qs — власні, groups — кому видно вдома (null — усім), del — у кошику 30 днів';
+comment on table public.guta_pics is 'Гута: малюнки до запитань, стиснуті в браузері вчителя. Нічиї прибираються самі';
+create or replace function public.guta_x_ms(t timestamptz) returns bigint language sql immutable set search_path = '' as $$ select floor(extract(epoch from t) * 1000)::bigint $$;
+create or replace function public.guta_x_les(l public.guta_lessons, boss boolean) returns jsonb language sql stable set search_path = '' as $$
+  select jsonb_build_object('id', l.id, 'name', l.name, 'topic', l.topic, 'bank', l.bank, 'upd', public.guta_x_ms(l.upd), 'qs', case when boss then l.qs else (select coalesce(jsonb_agg(e order by i), '[]') from jsonb_array_elements(l.qs) with ordinality z(e, i) where not (e ? 'x')) end)
+    || case when boss then jsonb_build_object('groups', l.groups, 'home', l.home, 'at', floor(extract(epoch from l.at)), 'del', floor(extract(epoch from l.del))) else '{}' end $$;
+/* Малюнки, яких уже немає в жодному уроці. День запасу: малюнок надходить раніше за урок. */
+create or replace function public.guta_x_pics() returns void language sql volatile set search_path = '' as $$ delete from public.guta_pics p where p.at < now() - interval '1 day' and not exists (select 1 from public.guta_lessons l where position(p.id in l.qs::text) > 0) $$;
+create or replace function public.guta_les(op text, x jsonb default '{}', tk text default null) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare l public.guta_lessons; gid text; r jsonb; v text; m text; n int; begin
+  if x is null or jsonb_typeof(x) <> 'object' or length(x::text) > 400000 then return public.guta_x_err('Забагато даних'); end if;
+  if op = 'get' then select * into l from public.guta_lessons where id = x->>'id' and del is null; if l.id is null then return public.guta_x_err('Такого уроку вже немає') || '{"gone":1}'; end if; return jsonb_build_object('ok', 1, 'l', public.guta_x_les(l, false)); end if;
+  if op = 'pic' then if jsonb_typeof(x->'ids') is distinct from 'array' then return public.guta_x_err('Не зрозуміло'); end if;
+    select coalesce(jsonb_object_agg(id, data), '{}') into r from public.guta_pics where id in (select jsonb_array_elements_text(x->'ids') limit 6); return jsonb_build_object('ok', 1, 'p', r); end if;
+  if op = 'mine' then select z.group_id into gid from public.guta_pupils z join public.guta_sessions s on s.pupil_id = z.id where s.hash = public.guta_x_hash(x->>'tok') and z.id = x->>'id' and z.del is null; if gid is null then return public.guta_x_err('Увійди в профіль ще раз') || '{"gone":1}'; end if;
+    select coalesce(jsonb_agg(public.guta_x_les(z, false) order by z.at desc), '[]') into r from (select * from public.guta_lessons q where q.del is null and q.home and (q.groups is null or q.groups ? gid) order by q.at desc limit 60) z; return jsonb_build_object('ok', 1, 'L', r); end if;
+  if not public.guta_x_boss(tk) then return public.guta_x_err('Увійди як учитель') || '{"login":1}'; end if;
+  if op = 'all' then delete from public.guta_lessons where del < now() - interval '30 days'; select md5(coalesce(string_agg(id || public.guta_x_ms(upd) || coalesce(public.guta_x_ms(del)::text, ''), ',' order by id), '')) into v from public.guta_lessons; if v = x->>'v' then return jsonb_build_object('ok', 1, 'v', v, 'same', 1); end if;
+    select coalesce(jsonb_agg(public.guta_x_les(z, true) order by z.at desc), '[]') into r from public.guta_lessons z; return jsonb_build_object('ok', 1, 'v', v, 'L', r); end if;
+  if op in ('put', 'add') then v := x->>'data'; if coalesce(v, '') !~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$' or length(v) > 260000 then return public.guta_x_err('Малюнок не підійшов: завеликий або незнайомий формат'); end if;
+    if (select coalesce(sum(length(data)), 0) from public.guta_pics) > 80000000 then return public.guta_x_err('Місце для малюнків закінчилося. Видали старі уроки'); end if; m := case when op = 'add' and x->>'id' ~ '^[a-f0-9]{12}$' then x->>'id' else public.guta_x_id() end; insert into public.guta_pics(id, data) values (m, v) on conflict (id) do nothing; return jsonb_build_object('ok', 1, 'id', m); end if;
+  if x ? 'id' and op <> 'load' then select * into l from public.guta_lessons where id = x->>'id' for update; if l.id is null then return public.guta_x_err('Такого уроку вже немає'); end if; end if;
+  if op in ('save', 'load') then m := public.guta_x_line(x->>'name', 60); if length(m) < 2 then return public.guta_x_err('Дай уроку назву'); end if; if x->>'topic' is not null and x->>'topic' not in ('nature', 'shadow', 'mirror', 'refract', 'wave', 'color') then return public.guta_x_err('Не зрозуміло'); end if;
+    if jsonb_typeof(x->'bank') is distinct from 'array' or jsonb_typeof(x->'qs') is distinct from 'array' or coalesce(jsonb_typeof(x->'groups'), 'null') not in ('null', 'array') then return public.guta_x_err('Не зрозуміло'); end if;
+    if jsonb_array_length(x->'bank') > 300 or jsonb_array_length(x->'qs') > 200 or (select count(*) from jsonb_array_elements(x->'qs') e where not e ? 'x') > 80 or length((x->'qs')::text) > 200000 then return public.guta_x_err('В уроці вже забагато завдань. Створи ще один'); end if;
+    if exists (select 1 from jsonb_array_elements(x->'bank') e where jsonb_typeof(e) <> 'string' or e#>>'{}' !~ '^[a-z0-9.]{1,16}$') or exists (select 1 from jsonb_array_elements(x->'qs') e where jsonb_typeof(e) <> 'object' or coalesce(e->>'id', '') !~ '^u\.[a-z0-9]{6,12}$') then return public.guta_x_err('Не зрозуміло'); end if;
+    if l.id is not null and x->>'upd' is not null and (x->>'upd')::numeric <> public.guta_x_ms(l.upd) then return public.guta_x_err('Урок щойно змінили в іншому вікні. Відкрий його ще раз') || '{"old":1}'; end if;
+    if l.id is null then if (select count(*) from public.guta_lessons) >= 300 then return public.guta_x_err('Забагато уроків. Видали старі'); end if; m := case when op = 'load' and x->>'id' ~ '^[a-z0-9]{6,20}$' then x->>'id' else public.guta_x_id() end;
+      insert into public.guta_lessons(id, name, topic, bank, qs, groups, home) values (m, public.guta_x_line(x->>'name', 60), x->>'topic', x->'bank', x->'qs', nullif(x->'groups', 'null'), coalesce(x->>'home', 'true') <> 'false') on conflict (id) do nothing; select * into l from public.guta_lessons where id = m;
+    else update public.guta_lessons set name = m, topic = x->>'topic', bank = x->'bank', qs = x->'qs', groups = nullif(x->'groups', 'null'), home = coalesce(x->>'home', 'true') <> 'false', upd = greatest(clock_timestamp(), upd + interval '2 milliseconds') where id = l.id returning * into l; perform public.guta_x_pics(); end if;
+  elsif op = 'del' then update public.guta_lessons set del = now() where id = l.id returning * into l;
+  elsif op = 'back' then update public.guta_lessons set del = null where id = l.id returning * into l;
+  elsif op = 'perm' then delete from public.guta_lessons where id = l.id and del is not null; perform public.guta_x_pics();
+  else return public.guta_x_err('Невідома дія'); end if;
+  perform public.guta_x_bump(); return jsonb_build_object('ok', 1, 'l', public.guta_x_les(l, true)); end $$;
 
 -- ---------- Обмеження для функції guta-turn (викликає лише сама функція, із секретним ключем) ----------
 create or replace function public.guta_x_turn(ip text) returns boolean language plpgsql volatile security definer set search_path = '' as $$
@@ -167,8 +211,41 @@ declare h text := 'v:' || to_char(now(), 'MMDDHH24') || ':' || left(public.guta_
   insert into public.guta_guard as z (k, n) values (d, 1) on conflict (k) do update set n = z.n + 1, at = now() returning n into b;
   if b % 50 = 1 then delete from public.guta_guard where at < now() - interval '2 days'; end if; return b <= 1500; end $$;
 
--- ---------- Права: ззовні доступні лише три функції ----------
+-- ---------- Сезони й нагороди ----------
+/* Розділ для кожної групи свій: коли завершено, коли вручено, які теми вже були на уроках. snap — трійка й місця для учнів. */
+create table if not exists public.guta_seasons (
+  group_id text not null references public.guta_groups(id) on delete cascade, ch text not null, start timestamptz, stop timestamptz, done timestamptz, snap jsonb, tps jsonb not null default '{}', primary key (group_id, ch));
+create table if not exists public.guta_awards (
+  pupil_id text not null references public.guta_pupils(id) on delete cascade, ch text not null, kind text not null, place smallint, pts smallint, at timestamptz not null default now(), primary key (pupil_id, ch, kind));
+alter table public.guta_seasons enable row level security; alter table public.guta_awards enable row level security;
+revoke all on public.guta_seasons, public.guta_awards from public, anon, authenticated;
+comment on table public.guta_seasons is 'Гута: перебіг розділів по групах'; comment on table public.guta_awards is 'Гута: нагороди учнів. Їх вручає лише вчитель';
+create or replace function public.guta_x_sea(s public.guta_seasons) returns jsonb language sql stable set search_path = '' as $$
+  select jsonb_build_object('g', s.group_id, 'ch', s.ch, 'start', floor(extract(epoch from s.start)), 'stop', floor(extract(epoch from s.stop)), 'done', floor(extract(epoch from s.done)), 'snap', s.snap, 'tps', s.tps) $$;
+create or replace function public.guta_sea(op text, x jsonb default '{}', tk text default null) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare p public.guta_pupils; s public.guta_seasons; r jsonb; a jsonb; c text; k text; f numeric; begin
+  if x is null or jsonb_typeof(x) <> 'object' or length(x::text) > 200000 then return public.guta_x_err('Не зрозуміло'); end if; c := x->>'ch';
+  if op = 'mine' then select z.* into p from public.guta_pupils z join public.guta_sessions q on q.pupil_id = z.id where q.hash = public.guta_x_hash(x->>'tok') and z.id = x->>'id' and z.del is null; if p.id is null then return public.guta_x_err('Увійди в профіль ще раз') || '{"gone":1}'; end if;
+    select coalesce(jsonb_agg((public.guta_x_sea(z) - array['g', 'snap']) || jsonb_build_object('n', z.snap->'n', 'top', z.snap->'top', 'at', z.snap->'at', 'me', z.snap->'r'->p.id)), '[]') into r from public.guta_seasons z where z.group_id = p.group_id;
+    select coalesce(jsonb_agg(jsonb_build_object('ch', z.ch, 'k', z.kind, 'place', z.place, 'pts', z.pts, 'at', floor(extract(epoch from z.at))) order by z.at), '[]') into a from public.guta_awards z where z.pupil_id = p.id; return jsonb_build_object('ok', 1, 'S', r, 'A', a); end if;
+  if not public.guta_x_boss(tk) then return public.guta_x_err('Увійди як учитель') || '{"login":1}'; end if;
+  if op = 'all' then select coalesce(jsonb_agg(public.guta_x_sea(z)), '[]') into r from public.guta_seasons z; select coalesce(jsonb_agg(jsonb_build_object('p', z.pupil_id, 'ch', z.ch, 'k', z.kind, 'place', z.place, 'pts', z.pts, 'at', floor(extract(epoch from z.at)))), '[]') into a from public.guta_awards z; return jsonb_build_object('ok', 1, 'S', r, 'A', a); end if;
+  if op = 'load' then
+    insert into public.guta_seasons(group_id, ch, start, stop, done, snap, tps) select e->>'g', e->>'ch', to_timestamp((e->>'start')::double precision), to_timestamp((e->>'stop')::double precision), to_timestamp((e->>'done')::double precision), nullif(e->'snap', 'null'), case when jsonb_typeof(e->'tps') = 'object' then e->'tps' else '{}' end from jsonb_array_elements(case when jsonb_typeof(x->'S') = 'array' then x->'S' else '[]' end) e where e->>'ch' ~ '^r[a-z0-9]{1,5}$' and exists (select 1 from public.guta_groups where id = e->>'g') on conflict do nothing;
+    insert into public.guta_awards(pupil_id, ch, kind, place, pts, at) select e->>'p', e->>'ch', e->>'k', (e->>'place')::smallint, (e->>'pts')::smallint, to_timestamp(coalesce((e->>'at')::double precision, extract(epoch from now()))) from jsonb_array_elements(case when jsonb_typeof(x->'A') = 'array' then x->'A' else '[]' end) e where e->>'ch' ~ '^r[a-z0-9]{1,5}$' and e->>'k' ~ '^[a-z]$' and exists (select 1 from public.guta_pupils where id = e->>'p') on conflict do nothing; perform public.guta_x_bump(); return '{"ok":1}'; end if;
+  if coalesce(c, '') !~ '^r[a-z0-9]{1,5}$' or not exists (select 1 from public.guta_groups where id = x->>'g' and del is null) then return public.guta_x_err('Групи немає'); end if;
+  insert into public.guta_seasons(group_id, ch) values (x->>'g', c) on conflict do nothing; select * into s from public.guta_seasons where group_id = x->>'g' and ch = c for update;
+  if op = 'topic' then k := x->>'tp'; if coalesce(k, '') !~ '^(all|[a-z]{3,10}|l:[a-z0-9]{6,20})$' then return public.guta_x_err('Не зрозуміло'); end if; if (select count(*) from jsonb_object_keys(s.tps)) > 200 then s.tps := '{}'; end if; f := floor(extract(epoch from now())); update public.guta_seasons set tps = s.tps || jsonb_build_object(k, f) where group_id = s.group_id and ch = c returning * into s;
+  elsif op = 'snap' then if jsonb_typeof(x->'snap') is distinct from 'object' or length((x->'snap')::text) > 20000 then return public.guta_x_err('Не зрозуміло'); end if; update public.guta_seasons set snap = (x->'snap') || jsonb_build_object('at', floor(extract(epoch from now()))) where group_id = s.group_id and ch = c returning * into s; return jsonb_build_object('ok', 1, 's', public.guta_x_sea(s)); -- лічильник змін не чіпаємо: інакше кабінет оновлював би себе без кінця
+  elsif op = 'stop' then update public.guta_seasons set stop = coalesce(stop, now()) where group_id = s.group_id and ch = c returning * into s;
+  elsif op = 'back' then if s.done is not null then return public.guta_x_err('Нагороди вже вручено. Спершу скасуй вручення'); end if; update public.guta_seasons set stop = null where group_id = s.group_id and ch = c returning * into s;
+  elsif op = 'give' then if jsonb_typeof(x->'L') is distinct from 'array' then return public.guta_x_err('Не зрозуміло'); end if;
+    insert into public.guta_awards(pupil_id, ch, kind, place, pts) select e->>0, c, e->>1, (e->>2)::smallint, (e->>3)::smallint from jsonb_array_elements(x->'L') e where jsonb_typeof(e) = 'array' and e->>1 ~ '^[a-z]$' and e->>2 ~ '^\d{1,3}$' and e->>3 ~ '^\d{1,3}$' and exists (select 1 from public.guta_pupils z where z.id = e->>0 and z.group_id = s.group_id) on conflict do nothing; update public.guta_seasons set stop = coalesce(stop, now()), done = coalesce(done, now()) where group_id = s.group_id and ch = c returning * into s;
+  elsif op = 'take' then delete from public.guta_awards where ch = c and pupil_id in (select id from public.guta_pupils where group_id = s.group_id); update public.guta_seasons set done = null where group_id = s.group_id and ch = c returning * into s;
+  else return public.guta_x_err('Невідома дія'); end if; perform public.guta_x_bump(); return jsonb_build_object('ok', 1, 's', public.guta_x_sea(s)); end $$;
+
+-- ---------- Права: ззовні доступні лише п'ять функцій ----------
 do $$ declare f record; begin for f in select p.oid::regprocedure::text sig, p.proname from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'guta\_%' loop
-  execute format('revoke all on function %s from public, anon, authenticated', f.sig); if f.proname in ('guta_pub', 'guta_teach', 'guta_adm') then execute format('grant execute on function %s to anon, authenticated', f.sig); end if; end loop; end $$;
+  execute format('revoke all on function %s from public, anon, authenticated', f.sig); if f.proname in ('guta_pub', 'guta_teach', 'guta_adm', 'guta_les', 'guta_sea') then execute format('grant execute on function %s to anon, authenticated', f.sig); end if; end loop; end $$;
 insert into public.guta_settings(id, jid) values (1, public.guta_x_id()) on conflict (id) do nothing;
 grant execute on function public.guta_x_turn(text) to service_role;

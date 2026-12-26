@@ -4,7 +4,16 @@ import * as THREE from 'three';import {U,HU,setDirect} from '../src/render/glsl.
 await loadBeasts('../assets/');setDirect(true);const r=new THREE.WebGLRenderer({canvas:document.getElementById('c'),alpha:true,antialias:true,preserveDrawingBuffer:true});r.setSize(840,840,false);r.outputColorSpace=THREE.LinearSRGBColorSpace;
 const lm=new THREE.DataTexture(new Uint8Array([225,205,180,255]),1,1);lm.needsUpdate=true;U.uLM.value=lm;U.uLMr.value.set(-20,-20,.025,.025);Arena3D.theme(THEMES.works);U.uExp.value=1.25;U.uGrade.value.set(1,1,1);U.uZone.value.set(0,0,999,1);
 const H=new Hero(r);H.scene.children.forEach(m=>m.visible=false);
-window.face=async k=>{const d=await loadHero(k),b=new Beast3D(k,0,{},d),sc=new THREE.Scene();sc.add(b.group);b.group.rotation.y=-.3;for(let i=0;i<60;i++){b.blink=2;b.update(1/60,i/60+.6,{speed:0,hp:1,relax:true,ry:-.3,glow:.6})}
+window.face=async(k,cos={})=>{const d=await loadHero(k),b=new Beast3D(k,0,cos,d),sc=new THREE.Scene();sc.add(b.group);b.group.rotation.y=-.3;for(let i=0;i<60;i++){b.blink=2;b.update(1/60,i/60+.6,{speed:0,hp:1,relax:true,ry:-.3,glow:.6})}
 const c=new THREE.PerspectiveCamera(24,1,.1,50),[y,D]={fox:[1.42,2.35],bear:[1.42,2.55],owl:[1.36,2.3],stag:[1.86,2.95],hog:[1.1,2.45],snail:[1.28,2.35],boss:[1.36,2.3]}[k];c.position.set(0,y+.25,D);c.lookAt(0,y,0);c.updateMatrixWorld();HU.uVP.value.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);HU.uGlowC.value.setRGB(...LOOK[k].sigma.map(x=>Math.exp(-x*.8)));
-H.rt.setSize(840,840);c.layers.set(2);r.setRenderTarget(H.rt);r.setClearColor(0,0);r.render(sc,c);r.setRenderTarget(null);c.layers.set(0);r.render(sc,c);return document.getElementById('c').toDataURL('image/png')};window.ok=1;
+H.rt.setSize(840,840);c.layers.set(2);r.setRenderTarget(H.rt);r.setClearColor(0,0);r.render(sc,c);r.setRenderTarget(null);c.layers.set(0);r.render(sc,c);return document.getElementById('c').toDataURL('image/png')};
+/* Малюнки нагород одним файлом: assets/faces/r4.webp, п'ять квадратів по 320 точок (a, b, c, g, t). */
+window.awards=async()=>{const S=320,o=document.createElement('canvas');o.width=S*5;o.height=S;const x=o.getContext('2d'),img=async(k,cos)=>{const i=new Image;i.src=await face(k,cos);await i.decode();return i},glow=(a,b,q,c)=>{const g=x.createRadialGradient(a,b,0,a,b,q);g.addColorStop(0,c);g.addColorStop(1,'transparent');x.fillStyle=g;x.fillRect(a-q,b-q,q*2,q*2)};
+const L=[['fox',{gl:'r4a'}],['bear',{gl:'r4b'}],['hog',{}],['snail',{}],['owl',{}]];for(let i=0;i<5;i++){const im=await img(...L[i]),X=i*S;x.save();x.beginPath();x.rect(X,0,S,S);x.clip();
+if(i===4){for(const [w,c] of [[34,'rgba(70,170,255,.25)'],[13,'#6fc6ff']]){x.strokeStyle=c;x.lineWidth=w;x.setLineDash(w<20?[24,13]:[]);x.beginPath();x.ellipse(X+S/2,S*.80,S*.42,S*.13,0,Math.PI,Math.PI*2);x.stroke()}}
+x.drawImage(im,X+(i>1?14:0),i>1?28:0,S-(i>1?28:0),S-(i>1?28:0));
+if(i===2){for(let j=0;j<9;j++){const u=j/9;glow(X+S*(.95-.42*u),S*(.20+.10*Math.sin(u*4)),10-7*u,'rgba(255,214,90,'+(1-u*.8)+')')}for(let z=0;z<3;z++)glow(X+S*.84,S*.17,48,'rgba(255,205,70,.8)');for(let z=0;z<3;z++)glow(X+S*.84,S*.17,20,'#fffbe0')}
+if(i===3)for(let j=0;j<26;j++){const a=(j*.618)%1,b=(j*.7548)%1;if(a>.24&&a<.76&&b>.16)continue;const q=5+9*((j*.377)%1);for(let z=0;z<2;z++)glow(X+S*a,S*(b*.94+.03),q*2.2,'rgba(255,140,50,.9)');glow(X+S*a,S*(b*.94+.03),q*.7,'#fff0c0')}
+if(i===4){for(const [w,c] of [[34,'rgba(70,170,255,.25)'],[13,'#8fd6ff']]){x.strokeStyle=c;x.lineWidth=w;x.setLineDash(w<20?[24,13]:[]);x.beginPath();x.ellipse(X+S/2,S*.80,S*.42,S*.13,0,0,Math.PI);x.stroke()}}
+x.restore()}return o.toDataURL('image/webp',.86)};window.ok=1;
 </script></body></html>

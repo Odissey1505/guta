@@ -2,7 +2,8 @@
    Правило для текстів: одна думка на репліку, спершу що сталося, далі що робимо й навіщо. Нове слово пояснюємо одразу.
    why — що щойно сталося, tip — підказка, якщо крок не виходить пів хвилини, sum — головне з місії одним-двома реченнями.
    Кроки: check(s, dt, st) повертає поступ 0..1; st — пам'ять кроку. */
-import { box, disc, mirror, filter, poly, trace, closestDummy, R, G, B } from './mkit.js';
+import { box, disc, mirror, filter, poly, trace, R, G, B } from '../core/optics.js';
+const closestDummy = s => s.ps.find(p => p.dummy);
 const edge = (w, h) => { const X = w / 2, Y = h / 2, T = 1.2; return [box('wall', 0, -Y - .6, w + 2.4, T, 0, { v: 'edge' }), box('wall', 0, Y + .6, w + 2.4, T, 0, { v: 'edge' }), box('wall', -X - .6, 0, T, h, 0, { v: 'edge' }), box('wall', X + .6, 0, T, h, 0, { v: 'edge' })]; };
 const mk = (o) => { const mirrors = o.mirrors || {}; return { star: false, links: [], routes: [], emitters: [], crucs: [], ...o, mirrors, obs: [...edge(o.w, o.h), ...o.obs, ...Object.values(mirrors)] }; };
 const fillOf = (s, i) => s.crucs[i].fill || 0;

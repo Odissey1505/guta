@@ -100,12 +100,14 @@ void main(){vA=a;vO=position;
 #include <begin_vertex>
 #include <skinning_vertex>
 vec4 w=modelMatrix*vec4(transformed,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*objectNormal);gl_Position=projectionMatrix*viewMatrix*w;}`;
+/* Кришталева огранка: тіло поділено на клітинки, і в кожної свій нахил. Клітинки прив'язані до тіла, тож не «пливуть». */
+const FACET = `vec4 facet(vec3 p){vec3 i=floor(p),f=fract(p),b=vec3(0.);float d1=9.,d2=9.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 o=vec3(x,y,z),g=i+o,r=o+vec3(hash(g),hash(g+7.),hash(g+13.))-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;b=g;}else if(d<d2)d2=d;}return vec4(vec3(hash(b+3.),hash(b+5.),hash(b+11.))-.5,sqrt(d2)-sqrt(d1));}`;
 export function beastGlass(p) {
   return mat({
-    transparent: true, uniforms: { uSig: { value: new THREE.Vector3(...p.sigma) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: SK_V,
-    fragmentShader: LIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uTeam,uHeart,uMk;uniform float uHeat,uHit,uCrack,uAl,uGl,uMelt;
+    transparent: true, uniforms: { uRb: { value: 0 }, uFc: { value: 0 }, uSig: { value: new THREE.Vector3(...p.sigma) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: SK_V,
+    fragmentShader: LIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uTeam,uHeart,uMk;uniform float uHeat,uHit,uCrack,uAl,uGl,uMelt,uRb,uFc;` + FACET + `
     float vor(vec3 p){vec3 i=floor(p),f=fract(p);float a=9.,b=9.;for(int x=0;x<2;x++)for(int y=0;y<2;y++)for(int z=0;z<2;z++){vec3 o=vec3(x,y,z)+floor(f-.5);vec3 g=i+o;vec3 r=o+vec3(hash(g),hash(g+7.),hash(g+13.))-f;float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}return sqrt(b)-sqrt(a);}
-    void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float nv=max(dot(N,V),0.);
+    void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float fe=0.;if(uFc>0.){vec4 q=facet(vO*5.);N=normalize(N+q.xyz*1.25);fe=smoothstep(.07,.0,q.w);}float nv=max(dot(N,V),0.);
     #ifdef DIRECT
     float sw=.5;
     #else
@@ -121,7 +123,7 @@ export function beastGlass(p) {
     float bub=smoothstep(.80,.88,vn(vO*26.))*(1.-vA.x);body+=bub*(.18+lm*.3)*ab;
     #endif
     float F=.045+.955*pow(1.-nv,4.);vec3 R=reflect(-V,N);vec3 rf=env(R,.06)*(.55+.6*lk);vec3 c=body*(1.-F*.7)*mix(.62,1.,vA.z)+rf*(F*.9+.05);
-    c+=uTeam*pow(1.-nv,2.6)*.42*mix(.5,1.,vA.z);
+    c+=uTeam*pow(1.-nv,2.6)*.42*mix(.5,1.,vA.z);if(uFc>0.)c+=vec3(1.,.97,.9)*(fe*.35+pow(max(dot(reflect(-V,N),normalize(vec3(.3,.9,.4))),0.),24.)*1.6)*(.4+lk);if(uRb>0.)c=c*.62+(.5+.5*cos(6.283*(nv*1.1+vO.y*.9+vO.x*.5+uT*.06+vec3(0.,.33,.67))))*(.42+.5*pow(1.-nv,1.3))*(.6+lk*.6);
     if(uCrack>.02){
     #ifdef DIRECT
     float cr=abs(vn(vO*6.)-.5)*.9;
@@ -204,9 +206,9 @@ vec4 w=modelMatrix*vec4(transformed,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*
 export const heroBack = () => new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: HV, fragmentShader: 'varying vec3 vP,vN,vO;varying vec4 vA;void main(){gl_FragColor=vec4(normalize(vN),distance(cameraPosition,vP));}' });
 export function heroGlass(p) {
   const m = mat({
-    uniforms: { ...HU, uRb: { value: p.rb || 0 }, uSig: { value: new THREE.Vector3(...(p.hs || p.sigma)) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: HV,
-    fragmentShader: HLIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uHeart;uniform float uGl,uMelt,uRb;
-    void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float nv=max(dot(N,V),0.),d0=distance(cameraPosition,vP);float dk=1.-vA.w;
+    uniforms: { ...HU, uRb: { value: p.rb || 0 }, uFc: { value: 0 }, uSig: { value: new THREE.Vector3(...(p.hs || p.sigma)) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: HV,
+    fragmentShader: HLIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uHeart;uniform float uGl,uMelt,uRb,uFc;` + FACET + `
+    void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float fe=0.;if(uFc>0.){vec4 q=facet(vO*5.);N=normalize(N+q.xyz*1.15);fe=smoothstep(.045,.0,q.w);}float nv=max(dot(N,V),0.),d0=distance(cameraPosition,vP);float dk=1.-vA.w;
     /* вхід світла крізь передню поверхню, вихід крізь задню */
     vec3 T1=refract(-V,N,.74);vec4 q=uVP*vec4(vP,1.);vec4 b=texture2D(tBk,q.xy/q.w*.5+.5);float t0=b.w>d0?clamp(b.w-d0,.02,1.1):vA.y;vec3 p2=vP+T1*t0*.8;q=uVP*vec4(p2,1.);b=texture2D(tBk,q.xy/q.w*.5+.5);
     bool ok=b.w>d0-.05;float th=ok?clamp(b.w-d0,.02,1.1):vA.y;th=mix(th,vA.y,.35);vec3 n2=ok?normalize(b.xyz):-N;vec3 T2=refract(T1,-n2,1.35);if(dot(T2,T2)<.01)T2=reflect(T1,-n2);T2=normalize(mix(T1,T2,.75));
@@ -219,7 +221,7 @@ export function heroGlass(p) {
     vec3 hp=uHeart-vP;float dl=length(hp+V*dot(hp,-V));body+=uCore*exp(-dl*dl*18.)*(.16+.05*sin(uT*2.2))*(1.-vA.x*.6);
     float bb=smoothstep(.84,.90,vn(vO*23.+T1*.6))*(1.-vA.x)*(1.-dk);body+=bb*(.10+.35*hue)*.55;
     float F=.045+.955*pow(1.-nv,4.5);vec3 R=reflect(-V,N);vec3 c=body*(1.-F)+en(R,mix(.6,2.6,vA.x*.7))*(F*.92+.018)*mix(.45,1.,vA.z);
-    c+=hue*pow(1.-nv,3.)*.22*(.4+I);if(uRb>0.)c=c*mix(1.,.72,uRb)+uRb*(.5+.5*cos(6.283*(nv*1.3+th*.8+vO.y*.7+vec3(0.,.33,.67))))*(.05+.5*pow(1.-nv,1.5));
+    c+=hue*pow(1.-nv,3.)*.22*(.4+I);if(uRb>0.)c=c*mix(1.,.72,uRb)+uRb*(.5+.5*cos(6.283*(nv*1.3+th*.8+vO.y*.7+vec3(0.,.33,.67))))*(.05+.5*pow(1.-nv,1.5));if(uRb>1.2){vec3 r=.5+.5*cos(6.283*(vO.y*1.05+vO.x*.55+nv*.8+uT*.05+vec3(0.,.33,.67)));c=c*mix(vec3(1.),.25+r*1.75,.72)+r*r*.07;}if(uFc>0.)c+=vec3(1.,.97,.92)*(fe*.22+pow(max(dot(R,normalize(vec3(.35,.8,.5))),0.),40.)*.9);
     c=mix(c,mix(vec3(1.,.28,.03),vec3(1.,.75,.3),nv)*2.2,uMelt);gl_FragColor=fin(c*HX,1.);}`
   }); return m;
 }
@@ -256,6 +258,8 @@ export function heroProp(k) {
     `c=pbr(vec3(.95,.62,.26)*(.8+.3*vn(vO*30.)),1.,.22+.1*vn(vO*60.),N,V,1.);`,
     `float r=length(vO.xz),a=atan(vO.z,vO.x);vec3 al=mix(vec3(.05,.027,.030),vec3(.085,.048,.046),vn(vO*vec3(9.))*.6+vn(vO*31.)*.4);float ln=smoothstep(.016,.008,abs(r-.80))+smoothstep(.014,.007,abs(r-.66))+smoothstep(.02,.0,abs(fract(a*1.9098593)-.5)*r*.52)*step(.66,r)*step(r,.8);al=mix(al,vec3(.85,.52,.2),min(ln,1.)*.75);
       float sh=exp(-dot(vP.xz,vP.xz)*4.2);vec2 q=vP.xz-vec2(.34,-.02);float cu=exp(-dot(q*vec2(1.5,2.2),q*vec2(1.5,2.2))*3.2)*(.7+.6*vn(vec3(vP.xz*9.,uT*.25)));c=pbr(al,min(ln,1.)*.8,.3,N,V,1.)*(1.-sh*.72)+uGlowC*cu*.42;`,
-    `float nv=max(dot(N,V),0.);c=uGlowC*(en(refract(-V,N,.7),2.)*.9+irr(N)*.6+.25)+en(reflect(-V,N),.6)*(.06+.9*pow(1.-nv,4.));`][k] + `gl_FragColor=fin(c*HX,1.);}`
+    `float nv=max(dot(N,V),0.);c=uGlowC*(en(refract(-V,N,.7),2.)*.9+irr(N)*.6+.25)+en(reflect(-V,N),.6)*(.06+.9*pow(1.-nv,4.));`,
+    `float nv=max(dot(N,V),0.);c=mix(vec3(2.6,1.5,.35),vec3(3.,2.6,1.5),nv)*(.8+.25*sin(uT*7.+vP.x*9.));`,
+    `float a=atan(vO.z,vO.x),r=length(vO.xz);float m=step(.35,fract(a*2.8648))*step(.0,sin(a*3.-uT*.6)+.55);c=vec3(.25,.75,1.)*(m*1.7+.25)*(1.+.2*sin(uT*2.));`][k] + `gl_FragColor=fin(c*HX,1.);}`
   });
 }

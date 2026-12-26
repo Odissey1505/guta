@@ -1,10 +1,12 @@
 /* Підрахунки журналу. Рядок відповіді: [учень, час у секундах, запитання, вибір, мс, звідки].
    Вибір 0 — правильна відповідь, 1 і 2 — перша й друга хибні в тому порядку, як у банку запитань. */
-import { QUESTIONS } from '../data/questions.js';
+import { ALL } from '../data/questions.js';
 import { TOPICS } from '../data/atlas.js';
+/** Назва теми. У власного запитання вчителя без розділу — назва його уроку. */
+export const tname = q => TOPICS[q.topic]?.[0] || q.ln || 'Урок учителя';
 export const KEYS = Object.keys(TOPICS), SRC = { 1: 'гра разом', 2: 'бій', 3: 'урок', 4: 'вправа', 5: 'промінь' };
 const RAY = { mirror: ['mirror', 'Малюнок: куди відіб’ється промінь?'], two: ['mirror', 'Малюнок: промінь між двома дзеркалами'], slab: ['refract', 'Малюнок: промінь крізь скло'], tir: ['refract', 'Малюнок: промінь на межі скла й повітря'] };
-export const ASK = new Map([...QUESTIONS.map(q => [q.id, q]), ...Object.entries(RAY).map(([k, [topic, q]]) => ['ray.' + k, { id: 'ray.' + k, topic, q, ok: 'правильний напрям', no: ['інший напрям', 'інший напрям'], d: 1 }])]);
+export const ASK = new Map([...ALL.map(q => [q.id, q]), ...Object.entries(RAY).map(([k, [topic, q]]) => ['ray.' + k, { id: 'ray.' + k, topic, q, ok: 'правильний напрям', no: ['інший напрям', 'інший напрям'], d: 1 }])]);
 /** Бали. Те саме запитання вдруге за день дає менше, щоб бали не можна було накрутити. */
 export const PTS = { ok: 10, hard: 15, again: 2, fixed: 5 };
 /** Орієнтовний рівень за 12-бальною шкалою: від якого відсотка правильних починається бал. Можна змінити під свої вимоги. */
@@ -24,13 +26,13 @@ export function read(rows) {
 const med = a => { if (!a.length) return 0; a.sort((x, y) => x - y); return a[a.length >> 1]; };
 export function sum(L) {
   const r = { n: L.length, ok: 0, pts: 0, f: 0, fok: 0, last: 0, topics: Object.fromEntries(KEYS.map(k => [k, { n: 0, ok: 0 }])), who: new Set(), days: new Map(), fixed: 0 }, T = [];
-  for (const x of L) { r.pts += x.pts; r.who.add(x.p); if (x.t > r.last) r.last = x.t; const t = r.topics[x.k], d = r.days.get(x.day) || { d: x.day, n: 0, ok: 0, pts: 0 }; t.n++; d.n++; d.pts += x.pts; if (x.first) r.f++; if (x.ok) { r.ok++; t.ok++; d.ok++; if (x.first) r.fok++; } if (x.ms > 0 && x.ms < 12e4) T.push(x.ms); r.days.set(x.day, d); }
+  for (const x of L) { r.pts += x.pts; r.who.add(x.p); if (x.t > r.last) r.last = x.t; const t = r.topics[x.k] || { n: 0, ok: 0 }, d = r.days.get(x.day) || { d: x.day, n: 0, ok: 0, pts: 0 }; t.n++; d.n++; d.pts += x.pts; if (x.first) r.f++; if (x.ok) { r.ok++; t.ok++; d.ok++; if (x.first) r.fok++; } if (x.ms > 0 && x.ms < 12e4) T.push(x.ms); r.days.set(x.day, d); }
   r.days = [...r.days.values()].sort((a, b) => a.d - b.d); r.acc = r.n ? r.ok / r.n : 0; r.facc = r.f ? r.fok / r.f : 0; r.ms = med(T); r.grade = grade(r.ok, r.n); r.weak = KEYS.filter(k => r.topics[k].n >= TNEED && state(r.topics[k].ok, r.topics[k].n)[0] !== 'good').sort((a, b) => r.topics[a].ok / r.topics[a].n - r.topics[b].ok / r.topics[b].n); return r;
 }
 /** За учнями: ключ учня → підсумок. */
 export const byPupil = L => { const m = new Map(); for (const x of L) (m.get(x.p) || m.set(x.p, []).get(x.p)).push(x); return new Map([...m].map(([k, v]) => [k, sum(v)])); };
 /** Запитання від найважчого. pick — як часто обирали кожен варіант. */
-export function byAsk(L, min = 3) { const m = new Map(); for (const x of L) { const a = m.get(x.id) || { q: x.q, n: 0, ok: 0, pick: [0, 0, 0] }; a.n++; if (x.ok) a.ok++; a.pick[x.pick]++; m.set(x.id, a); } return [...m.values()].filter(a => a.n >= min).sort((a, b) => a.ok / a.n - b.ok / b.n || b.n - a.n); }
+export function byAsk(L, min = 3) { const m = new Map(); for (const x of L) { const a = m.get(x.id) || { q: x.q, n: 0, ok: 0, pick: [0, 0, 0, 0] }; a.n++; if (x.ok) a.ok++; a.pick[x.pick]++; m.set(x.id, a); } return [...m.values()].filter(a => a.n >= min).sort((a, b) => a.ok / a.n - b.ok / b.n || b.n - a.n); }
 /** Якщо днів забагато для стовпчиків, складаємо їх у тижні. */
 export function slots(days, max = 31) { if (days.length <= max) return { week: false, L: days }; const m = new Map(); for (const d of days) { const t = new Date(dayTime(d.d) * 1000); t.setDate(t.getDate() - (t.getDay() + 6) % 7); const k = dayOf(t / 1000 + 7200), s = m.get(k) || { d: k, n: 0, ok: 0, pts: 0 }; s.n += d.n; s.ok += d.ok; s.pts += d.pts; m.set(k, s); } return { week: true, L: [...m.values()].slice(-max) }; }
 /** Остання помилка в кожному запитанні, яке учень досі не виправив. */
