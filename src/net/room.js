@@ -93,7 +93,7 @@ export class Room {
     if (d.t === 'kick') { const q = this.ms.get(d.id); if (q && q !== m) { tx(q.c, { t: 'err', m: 'Ведучий прибрав тебе з гри' }); const k = q.c; if (q.arena && !q.arena.fin) q.arena.bot(q.seat); this.ms.delete(q.id); if (k) { k.m = null; k.close?.(); } this.reseat(); this.push(); } }
   }
   /** Вигляд, рівень і хист звіра. Рівень лише для показу: сили в спільній грі рівні. */
-  look(m, d) { const c = d.cos || {}, z = (v, a, b) => Math.max(a, Math.min(b, v | 0)); m.lv = z(d.lv, 1, 10); m.cos = { scarf: z(c.scarf, 0, 3), tint: z(c.tint, 0, 3), st: z(c.st, 0, 3), gl: wear(c.gl, 'gl'), ex: wear(c.ex, 'ex') }; m.tal = talOk(m.beast, d.tal, m.lv); }
+  look(m, d) { const c = d.cos || {}, z = (v, a, b) => Math.max(a, Math.min(b, v | 0)); m.lv = z(d.lv, 1, 10); m.cos = { scarf: z(c.scarf, 0, 3), tint: z(c.tint, 0, 3), st: z(c.st, 0, 3), gl: wear(c.gl, 'gl'), ex: wear(c.ex, 'ex'), sf: wear(c.sf, 'sf') }; m.tal = talOk(m.beast, d.tal, m.lv); }
   /** Профіль і журнал. Увійшов — усі відповіді в цій грі йдуть у його профіль. */
   book(m, d) {
     const op = String(d.op || ''), x = d.x && typeof d.x === 'object' ? d.x : {}, r = this.jr ? this.jr.pub(op, x) : { err: 'У цій грі журналу немає' }; if (r.ok && (op === 'login' || op === 'reg')) { m.pf = { id: r.id, name: r.name, g: r.g }; m.name = r.nick || short(r.name); if (m.gl?.length) this.jr.add(r.id, m.gl); m.gl = null; if (m.arena && !m.arena.fin) { const i = m.seat; m.arena.sim.ps[i].name = m.name; for (const q of m.arena.members()) tx(q.c, { t: 'nm', i, name: m.name }); } this.push(); }

@@ -104,8 +104,8 @@ vec4 w=modelMatrix*vec4(transformed,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*
 const FACET = `vec4 facet(vec3 p){vec3 i=floor(p),f=fract(p),b=vec3(0.);float d1=9.,d2=9.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 o=vec3(x,y,z),g=i+o,r=o+vec3(hash(g),hash(g+7.),hash(g+13.))-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;b=g;}else if(d<d2)d2=d;}return vec4(vec3(hash(b+3.),hash(b+5.),hash(b+11.))-.5,sqrt(d2)-sqrt(d1));}`;
 export function beastGlass(p) {
   return mat({
-    transparent: true, uniforms: { uRb: { value: 0 }, uFc: { value: 0 }, uSig: { value: new THREE.Vector3(...p.sigma) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: SK_V,
-    fragmentShader: LIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uTeam,uHeart,uMk;uniform float uHeat,uHit,uCrack,uAl,uGl,uMelt,uRb,uFc;` + FACET + `
+    transparent: true, uniforms: { uRb: { value: 0 }, uFc: { value: 0 }, uGr: { value: 0 }, uSig: { value: new THREE.Vector3(...p.sigma) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: SK_V,
+    fragmentShader: LIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uTeam,uHeart,uMk;uniform float uHeat,uHit,uCrack,uAl,uGl,uMelt,uRb,uFc,uGr;` + FACET + `vec3 dusk(float y){y/=uGr;return mix(mix(vec3(.06,.75,2.8),vec3(.10,1.75,1.05),smoothstep(.2,.52,y)),vec3(2.3,1.15,.12),smoothstep(.52,.82,y));}
     float vor(vec3 p){vec3 i=floor(p),f=fract(p);float a=9.,b=9.;for(int x=0;x<2;x++)for(int y=0;y<2;y++)for(int z=0;z<2;z++){vec3 o=vec3(x,y,z)+floor(f-.5);vec3 g=i+o;vec3 r=o+vec3(hash(g),hash(g+7.),hash(g+13.))-f;float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}return sqrt(b)-sqrt(a);}
     void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float fe=0.;if(uFc>0.){vec4 q=facet(vO*5.);N=normalize(N+q.xyz*1.25);fe=smoothstep(.07,.0,q.w);}float nv=max(dot(N,V),0.);
     #ifdef DIRECT
@@ -115,8 +115,8 @@ export function beastGlass(p) {
     #endif
     float th=vA.y*(1.25+.5*(sw-.5));
     vec3 lm=lmSoft(vP.xz,.35);float lk=dot(lm,vec3(.333));
-    vec3 T=refract(-V,N,.68);vec3 bk=env(T,mix(.08,.4,min(1.,dot(uSig,vec3(.4)))))*.62+uKeyC*pow(max(dot(-N,-uKey)*.5+.5,0.),2.)*.55;
-    vec3 ab=exp(-uSig*(th*3.2+.18)*(1.+(1.-vA.w)*2.2)-(1.-vA.w)*.35);vec3 body=ab*(bk+uAmb*.5+lm*(.46+.28*N.y))*.8;
+    vec3 sg0=uGr>0.?dusk(vO.y)*.55:uSig;vec3 T=refract(-V,N,.68);vec3 bk=env(T,mix(.08,.4,min(1.,dot(sg0,vec3(.4)))))*.62+uKeyC*pow(max(dot(-N,-uKey)*.5+.5,0.),2.)*.55;
+    vec3 ab=exp(-sg0*(th*3.2+.18)*(1.+(1.-vA.w)*2.2)-(1.-vA.w)*.35);vec3 body=ab*(bk+uAmb*.5+lm*(.46+.28*N.y))*.8;
     vec3 mk=uMilk*(uAmb*1.1+uKeyC*.35*max(dot(N,uKey),0.)+lm*.5);body=mix(body,mk*.62,vA.x*.6);
     vec3 hp=uHeart-vP;float al=dot(hp,-V);float dl=length(hp+V*al);float hg=exp(-dl*dl*9.)*(.6+.4*sin(uT*2.4+vO.y*3.));vec3 hc=mix(uCore,vec3(1.,.33,.05),uHeat*.8);body+=hc*hg*(.2+uHeat*.95+uGl*.3)*mix(vec3(1.),ab,.4);
     #ifndef DIRECT
@@ -145,7 +145,7 @@ export function beastGear(p) {
     fragmentShader: LIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uCloth,uCloth2,uCore,uSig,uIris,uLid;uniform float uHit,uAl,uGl,uMelt,uPat,uBlink;` + EYE + `
     void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float nv=max(dot(N,V),0.);float id=floor(vA.w*255.+.5);vec3 lm=lmSoft(vP.xz,.35);vec3 al=vec3(.5);float me=0.,ro=.6;vec3 em=vec3(0.);float g=vn(vO*22.);
     if(id<.5){al=vec3(.86,.55,.22)*(.75+.4*g);me=1.;ro=.24+.25*g;}
-    else if(id<1.5){float w=.88+.12*sin(vO.x*190.)*sin(vO.y*190.);al=uCloth*w;float s=0.;if(uPat>2.5)s=step(.62,vn(vO*17.));else if(uPat>1.5)s=step(.72,sin(vO.y*70.)*sin((vO.x+vO.z)*48.));else if(uPat>.5)s=step(.55,sin((vO.y*1.1+vO.x*.3)*62.));al=mix(al,uCloth2,s*.8);ro=.95;}
+    else if(id<1.5){float w=.88+.12*sin(vO.x*190.)*sin(vO.y*190.);al=uCloth*w;float s=0.;vec3 c2=uCloth2;if(uPat>3.5){float q=fract((vO.y*1.1+vO.x*.3)*8.5);s=step(q,.68);c2=.12+.95*clamp(abs(mod(q/.68*4.7+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);}else if(uPat>2.5)s=step(.62,vn(vO*17.));else if(uPat>1.5)s=step(.72,sin(vO.y*70.)*sin((vO.x+vO.z)*48.));else if(uPat>.5)s=step(.55,sin((vO.y*1.1+vO.x*.3)*62.));al=mix(al,c2,s*.85);ro=.95;}
     else if(id<2.5){al=vec3(.23,.12,.075)*(.7+.6*g);ro=.55;}
     else if(id<3.5){al=eye(vA.x,vA.z);ro=.03;}
     else if(id<4.5){al=vec3(.9,.93,.96);me=1.;ro=.02;}
@@ -206,14 +206,14 @@ vec4 w=modelMatrix*vec4(transformed,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*
 export const heroBack = () => new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: HV, fragmentShader: 'varying vec3 vP,vN,vO;varying vec4 vA;void main(){gl_FragColor=vec4(normalize(vN),distance(cameraPosition,vP));}' });
 export function heroGlass(p) {
   const m = mat({
-    uniforms: { ...HU, uRb: { value: p.rb || 0 }, uFc: { value: 0 }, uSig: { value: new THREE.Vector3(...(p.hs || p.sigma)) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: HV,
-    fragmentShader: HLIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uHeart;uniform float uGl,uMelt,uRb,uFc;` + FACET + `
+    uniforms: { ...HU, uRb: { value: p.rb || 0 }, uFc: { value: 0 }, uGr: { value: 0 }, uSig: { value: new THREE.Vector3(...(p.hs || p.sigma)) }, uMilk: { value: new THREE.Color(p.milk) }, uCore: { value: new THREE.Color(p.core) }, uTeam: { value: new THREE.Color(1, .6, .2) }, uHeart: { value: new THREE.Vector3() }, uHeat: { value: 0 }, uHit: { value: 0 }, uCrack: { value: 0 }, uAl: { value: 1 }, uGl: { value: 1 }, uMelt: { value: 0 }, uMk: { value: new THREE.Vector3() } }, vertexShader: HV,
+    fragmentShader: HLIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uSig,uMilk,uCore,uHeart;uniform float uGl,uMelt,uRb,uFc,uGr;` + FACET + `vec3 dusk(float y){y/=uGr;return mix(mix(vec3(.06,.75,2.8),vec3(.10,1.75,1.05),smoothstep(.2,.52,y)),vec3(2.3,1.15,.12),smoothstep(.52,.82,y));}
     void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float fe=0.;if(uFc>0.){vec4 q=facet(vO*5.);N=normalize(N+q.xyz*1.15);fe=smoothstep(.045,.0,q.w);}float nv=max(dot(N,V),0.),d0=distance(cameraPosition,vP);float dk=1.-vA.w;
     /* вхід світла крізь передню поверхню, вихід крізь задню */
     vec3 T1=refract(-V,N,.74);vec4 q=uVP*vec4(vP,1.);vec4 b=texture2D(tBk,q.xy/q.w*.5+.5);float t0=b.w>d0?clamp(b.w-d0,.02,1.1):vA.y;vec3 p2=vP+T1*t0*.8;q=uVP*vec4(p2,1.);b=texture2D(tBk,q.xy/q.w*.5+.5);
     bool ok=b.w>d0-.05;float th=ok?clamp(b.w-d0,.02,1.1):vA.y;th=mix(th,vA.y,.35);vec3 n2=ok?normalize(b.xyz):-N;vec3 T2=refract(T1,-n2,1.35);if(dot(T2,T2)<.01)T2=reflect(T1,-n2);T2=normalize(mix(T1,T2,.75));
     float sw=vn(vO*vec3(5.,3.,5.)+vec3(0.,vn(vO*4.)*2.4,0.));
-    vec3 sg=uSig*(1.+dk*2.4);vec3 ab=exp(-sg*(th*2.6*(.85+.3*sw)+.30)-dk*.25);vec3 hue=exp(-sg*1.1);
+    vec3 sg=(uGr>0.?dusk(vO.y):uSig)*(1.+dk*2.4);vec3 ab=exp(-sg*(th*2.6*(.85+.3*sw)+.30)-dk*.25);vec3 hue=exp(-sg*1.1);
     vec3 thru=en(T2,2.2)*.62+en(T1,4.5)*.5;vec3 body=ab*thru*1.05;
     /* розсіяне всередині світло: скло трохи молочне, тож форму видно */
     vec3 I=irr(N),Ib=irr(-N);body+=hue*hue*hue*(I*.72+Ib*.24)*mix(.45,1.,vA.z)*(1.-.62*uRb);
@@ -231,7 +231,7 @@ export function heroGear(p) {
     fragmentShader: HLIB + `varying vec3 vP,vN,vO;varying vec4 vA;uniform vec3 uCloth,uCloth2,uCore,uSig,uIris,uLid;uniform float uGl,uMelt,uPat,uBlink;` + EYE + `
     void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vP);float nv=max(dot(N,V),0.),id=floor(vA.w*255.+.5),ao=vA.z,al=1.;vec3 c;float g=vn(vO*24.),f=vn(vO*90.);
     if(id<.5){float s=vn(vO*vec3(14.,60.,14.));N=bump(N,vP,f*.4+g*.6,.0016);c=pbr(vec3(.95,.62,.26)*(.82+.25*g)*mix(.55,1.,smoothstep(.45,.95,ao)),1.,.16+.22*g+.06*s,N,V,ao);}
-    else if(id<1.5){float w=sin((vO.x+vO.z*.7)*230.)*sin(vO.y*230.);float fo=vn(vO*vec3(9.,26.,9.));N=bump(N,vP,w*.5+f*.6+fo*3.2,.0018);float s=0.;if(uPat>2.5)s=step(.62,vn(vO*17.));else if(uPat>1.5)s=step(.72,sin(vO.y*70.)*sin((vO.x+vO.z)*48.));else if(uPat>.5)s=step(.55,sin((vO.y*1.1+vO.x*.3)*62.));vec3 cl=mix(uCloth,uCloth2,s*.85)*(.78+.12*w+.2*fo);c=cl*irr(N)*1.05*mix(.35,1.,ao)+cl*pow(1.-nv,2.5)*(.35+irr(N)*.6);}
+    else if(id<1.5){float w=sin((vO.x+vO.z*.7)*230.)*sin(vO.y*230.);float fo=vn(vO*vec3(9.,26.,9.));N=bump(N,vP,w*.5+f*.6+fo*3.2,.0018);float s=0.;vec3 c2=uCloth2;if(uPat>3.5){float q=fract((vO.y*1.1+vO.x*.3)*8.5);s=step(q,.68);c2=.12+.95*clamp(abs(mod(q/.68*4.7+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);}else if(uPat>2.5)s=step(.62,vn(vO*17.));else if(uPat>1.5)s=step(.72,sin(vO.y*70.)*sin((vO.x+vO.z)*48.));else if(uPat>.5)s=step(.55,sin((vO.y*1.1+vO.x*.3)*62.));vec3 cl=mix(uCloth,c2,s*.9)*(.78+.12*w+.2*fo);c=cl*irr(N)*1.05*mix(.35,1.,ao)+cl*pow(1.-nv,2.5)*(.35+irr(N)*.6);}
     else if(id<2.5){float v=vn(vO*46.);N=bump(N,vP,v+f*.4,.0022);c=pbr(vec3(.30,.145,.075)*(.62+.55*g+.2*v),0.,.42+.2*v,N,V,ao);c+=vec3(.30,.145,.075)*pow(1.-nv,3.)*.16;}
     else if(id<3.5){vec3 e=eye(vA.x,vA.z);float L=pow(max(dot(N,normalize(vec3(.5,-.55,.65))),0.),3.);c=e*(irr(N)*1.1+L*1.1)+en(reflect(-V,N),.4)*(.035+.6*pow(1.-nv,5.))*(vA.z>1.-uBlink*1.02?.3:1.);}
     else if(id<4.5)c=pbr(vec3(.93,.95,.97),1.,.03,N,V,ao);
@@ -263,3 +263,6 @@ export function heroProp(k) {
     `float a=atan(vO.z,vO.x),r=length(vO.xz);float m=step(.35,fract(a*2.8648))*step(.0,sin(a*3.-uT*.6)+.55);c=vec3(.25,.75,1.)*(m*1.7+.25)*(1.+.2*sin(uT*2.));`][k] + `gl_FragColor=fin(c*HX,1.);}`
   });
 }
+
+/** Супутник «Мале затемнення»: темний диск і корона. Площина завжди повернута до камери. */
+export const eclipse = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: U.uT }, vertexShader: 'varying vec2 q;void main(){q=position.xy;vec4 c=viewMatrix*modelMatrix*vec4(0.,0.,0.,1.);c.xy+=position.xy*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*c;}', fragmentShader: 'varying vec2 q;uniform float uT;void main(){float r=length(q)*2.,a=atan(q.y,q.x),o=max(r-.36,0.);float ray=.75+.25*sin(a*3.+uT*.3)*sin(a*5.-uT*.2);float k=exp(-o*9./ray)*(1.-smoothstep(.7,1.,r)),d=1.-smoothstep(.345,.37,r);vec3 c=mix(vec3(1.,.93,.8),vec3(.62,.8,1.),smoothstep(0.,.35,o));gl_FragColor=vec4(c*(1.-d)+vec3(.015,.012,.03)*d,max(d,k));}' });

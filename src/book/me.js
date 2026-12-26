@@ -3,7 +3,8 @@
 import { store, DEF, merge } from '../save.js';
 import { mergeP, cleanP, short } from '../data/grow.js';
 import { pub, lan, local, cloud, season } from './book.js';
-import { thing, NOW } from '../data/seasons.js';
+import { thing, NOW, LATE, CHS, steps, score } from '../data/seasons.js';
+import { read } from './stats.js';
 const KEY = 'guta.me.v1', MAX = 8000, PK = ['xp', 'beast', 'matches', 'wins', 'stars', 'missions', 'atlas', 'seen', 'topics', 'beasts', 'ach', 'cos', 'tot', 'intro', 'warm', 'q', 'lessons', 'bx', 'tal', 'name'];
 const take = d => Object.fromEntries(PK.filter(k => d[k] !== undefined).map(k => [k, d[k]])), copy = o => JSON.parse(JSON.stringify(o));
 export const me = {
@@ -14,11 +15,16 @@ export const me = {
   /** Сезон цього учня, як його востаннє бачив журнал: S — розділи групи, A — нагороди. */
   get sea() { return this.d.sea?.[this.key] || null; },
   awards() { return (this.sea?.A || []).map(a => ({ ...a, ...thing(a.ch + a.k) })).filter(a => a.name); },
-  own(id) { return !!id && this.awards().some(a => a.id === id); },
+  /** Відкриті сходинки. Лежать у відзнаках профілю: 1 — щойно відкрито, 2 — учень уже бачив. Назад не забираються. */
+  steps() { return this.act ? CHS.flatMap(steps).filter(x => store.d.ach[x.id]) : []; },
+  things() { return [...this.steps(), ...this.awards()]; },
+  own(id) { return !!id && this.things().some(a => a.id === id); },
+  /** Чи дотягнувся учень до нової сходинки. Рахуємо з його відповідей, вручення не потрібне. */
+  climb(ch = NOW) { if (!this.act) return []; const L = steps(ch).filter(x => !store.d.ach[x.id]); if (!L.length) return L; const s = this.chapter(ch), p = score(read(this.mine()), ch, s?.start || 0, s?.stop ? (s.done || s.stop) + LATE : 1e11).pts, N = L.filter(x => p >= x.at); for (const x of N) store.d.ach[x.id] = 1; if (N.length) store.save(); return N; },
   chapter(ch = NOW) { return this.sea?.S.find(s => s.ch === ch) || null; },
   /** Нагороди, яких учень ще не бачив на цьому пристрої. */
-  fresh2() { const s = this.sea; return s ? this.awards().filter(a => !s.seen?.includes(a.id)) : []; },
-  seen(ids) { const s = this.sea; if (s) { s.seen = [...new Set([...(s.seen || []), ...ids])]; this.put(); } },
+  fresh2() { const s = this.sea; return [...this.steps().filter(x => store.d.ach[x.id] === 1), ...(s ? this.awards().filter(a => !s.seen?.includes(a.id)) : [])]; },
+  seen(ids) { for (const i of ids) if (store.d.ach[i]) store.d.ach[i] = 2; store.save(); const s = this.sea; ids = ids.filter(i => !store.d.ach[i]); if (s) { s.seen = [...new Set([...(s.seen || []), ...ids])]; this.put(); } },
   async season() { const a = this.act; if (!a || !await this.near()) return false; const r = await season('mine', { id: a.id, tok: a.tok }); if (!r.ok || this.act?.id !== a.id) return false; (this.d.sea ||= {})[a.id] = { S: r.S, A: r.A, seen: this.d.sea[a.id]?.seen || [] }; this.put(); return true; },
   get key() { return this.d.act ? this.d.act.id : ''; },
   mine() { const k = this.key; return this.d.rows.filter(r => r[0] === k).map(r => r.slice(0, 6)); },
