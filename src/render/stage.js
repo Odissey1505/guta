@@ -5,7 +5,7 @@ import { LightMap } from './lightmap.js';
 import { Post } from './post.js';
 import { Ribbons, Sprites, Ground, Shards, LIGHT } from './fx.js';
 import { Arena3D, THEMES, preload, setAniso } from './arena3d.js';
-import { loadBeasts, Beast3D, TEAM, LOOK } from './beast3d.js';
+import { loadBeasts, Beast3D, Hero, TEAM, LOOK } from './beast3d.js';
 import * as O from '../core/optics.js';
 import { clamp, damp, lerp, lerpA, wrapA } from '../core/math.js';
 import { RULES } from '../sim/sim.js';
@@ -27,7 +27,7 @@ export class Stage {
   }
   async load() { await loadBeasts(this.base); }
   setQuality(n) { this.qn = n; this.q = QUALITY[n]; setDirect(!this.q.post); this.lm.half = !this.q.post; setAniso(this.q.post ? 6 : 2); this.lm.samples = this.q.fan; this.sp.k = this.q.sprites; this.resize(); if (this.arena) { this.arena.q = this.q; this.lm.setup(this.arena.map, this.q.ppm); this.force = true; } }
-  resize() { const w = innerWidth, h = innerHeight; let px = Math.min(devicePixelRatio || 1, this.q.px); const a = w * h * px * px; if (a > this.q.max) px *= Math.sqrt(this.q.max / a); px *= this.dyn; this.r.setPixelRatio(px); this.r.setSize(w, h, false); this.w = w; this.h = h; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.q.post) this.post.size(Math.max(2, Math.round(w * px)), Math.max(2, Math.round(h * px)), this.q.msaa); }
+  resize() { const w = innerWidth, h = innerHeight; const hr = this.heroOn; let px = Math.min(devicePixelRatio || 1, hr ? 2 : this.q.px); const a = w * h * px * px, mx = hr ? Math.max(2.4e6, this.q.max) : this.q.max; if (a > mx) px *= Math.sqrt(mx / a); px *= hr ? this.hdyn : this.dyn; this.r.setPixelRatio(px); this.r.setSize(w, h, false); this.w = w; this.h = h; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.q.post) this.post.size(Math.max(2, Math.round(w * px)), Math.max(2, Math.round(h * px)), this.q.msaa); }
   /** Автоякість. Під час бою дозволено лише зменшити роздільність, і то рідко: це один короткий крок.
       Рівень графіки змінюється тільки між боями, бо перехід перезбирає шейдери. */
   auto(dt, on, live) {
@@ -51,7 +51,14 @@ export class Stage {
     const p = sim.ps[me]; this.look.x = p ? p.x : 0; this.look.y = p ? p.y : 0; this.trails = new Map();
   }
   addBeast(p, cos) { const col = this.rel(p), b = new Beast3D(p.beast, col, cos); b.ry = this.yaw(p.aim); b.group.scale.setScalar(1.22 * (p.spec.scale || 1)); this.scene.add(b.group); this.beasts.set(p.id, b); b.cx = p.x; b.cy = p.y; return b; }
-  clear() { for (const b of this.beasts.values()) { this.scene.remove(b.group); b.dispose(); } this.beasts.clear(); this.arena?.dispose(); this.arena = null; this.sim = null; this.sh.live.length = 0; this.sp.live.length = 0; U.uZone.value.set(0, 0, 999, 1); }
+  /** Огляд одного звіра на подіумі. Арену в цей час не малюємо, тож уся потужність іде на звіра. */
+  showHero(kind, cos) { this.hero = this.hero || new Hero(this.r); this.hero.gone = 0; if (!this.heroOn) { this.heroOn = true; this.hdyn = this.hdyn || 1; this.hft = []; this.resize(); } this.hero.show(kind, cos); }
+  heroFrame(dt, rect) {
+    const H = this.hero; U.uT.value = this.t += dt; if (rect) H.rect = rect; H.frame(dt, this.w, this.h); this.draw(H.scene, H.cam);
+    // Слабкий пристрій: зменшуємо лише чіткість подіуму
+    if (dt < .3) this.hft.push(dt); if (this.hft.length >= 40) { const m = this.hft.sort((a, b) => a - b)[20]; this.hft = []; if (m > 1 / 32 && this.hdyn > .5) { this.hdyn = Math.max(.5, this.hdyn - .17); this.resize(); } }
+  }
+  clear() { if (this.heroOn) { this.heroOn = false; this.hero.hide(); this.resize(); } for (const b of this.beasts.values()) { this.scene.remove(b.group); b.dispose(); } this.beasts.clear(); this.arena?.dispose(); this.arena = null; this.sim = null; this.sh.live.length = 0; this.sp.live.length = 0; U.uZone.value.set(0, 0, 999, 1); }
   yaw(a) { return Math.PI / 2 - a; }
   project(x, y, z) { const v = this._v || (this._v = new THREE.Vector3()); v.set(x, y, z).project(this.cam); return { x: (v.x * .5 + .5) * this.w, y: (-v.y * .5 + .5) * this.h, z: v.z }; }
   unproject(sx, sy, h = Hy) { const v = this._u || (this._u = new THREE.Vector3()); v.set(sx / this.w * 2 - 1, -(sy / this.h * 2 - 1), .5).unproject(this.cam).sub(this.cam.position); const k = (h - this.cam.position.y) / v.y; return { x: this.cam.position.x + v.x * k, y: this.cam.position.z + v.z * k }; }
@@ -127,7 +134,7 @@ export class Stage {
     const asp = this.w / this.h, D = (o.dist || (asp < 1 ? 27 : asp > 1.9 ? 18.5 : 20) * (o.wide || 1)) * this.zoom; const vx = Math.max(0, s.map.w / 2 - D * .2 * asp * .82), vy = Math.max(0, s.map.h / 2 - D * .2); if (!o.free) { tx = clamp(tx, -vx, vx); ty = clamp(ty, -vy, vy - .5); } L.x = damp(L.x, tx, 7, dt); L.y = damp(L.y, ty, 7, dt); this.shake = Math.max(0, this.shake - dt * 1.4); const k = this.shake * this.shake * 2.2 * this.shakeK, tt = this.t * 38, kx = this.kick ? this.kick.x : 0, ky = this.kick ? this.kick.y : 0; if (this.kick) { this.kick.x *= .8; this.kick.y *= .8; }
     const ti = o.tilt ?? this.tilt; this.cam.position.set(L.x + Math.sin(tt) * k + kx, Math.sin(ti) * D, L.y + Math.cos(ti) * D + Math.cos(tt * 1.3) * k + ky); this.cam.lookAt(L.x + Math.sin(tt) * k * .5, o.lookY ?? .4, L.y - .5 + ky); this.cam.updateMatrixWorld();
   }
-  draw() { this.r.info.reset(); this.flash = Math.max(0, this.flash - .04); this.post.out.uniforms.uF.value = this.flash; if (this.q.post) this.post.render(this.scene, this.cam); else { this.r.setRenderTarget(null); this.r.setClearColor(U.uFog.value, 1); this.r.autoClear = true; this.r.render(this.scene, this.cam); } }
+  draw(sc = this.scene, cam = this.cam) { this.r.info.reset(); this.flash = Math.max(0, this.flash - .04); this.post.out.uniforms.uF.value = this.flash; if (this.q.post) this.post.render(sc, cam); else { this.r.setRenderTarget(null); this.r.setClearColor(U.uFog.value, 1); this.r.autoClear = true; this.r.render(sc, cam); } }
 }
 const R0 = (rib, g, c, I) => rib.add(g.x1, .5, g.y1, g.x2, .5, g.y2, .07, c, I, 2);
 export { THEMES, TEAM, LIGHT, Hy };
